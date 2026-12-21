@@ -63,10 +63,11 @@ Three readers, in order of how often they are inconvenienced.
 - [x] **CI greps for networking and storage on every push.** The
       `no-network-no-storage` job scans `kernel/src`, `kshared/src`, the `user`
       programs and both `Cargo.toml` manifests for the tokens either would have to
-      bring with it, **and** greps the resolved `cargo tree -p kernel` dependency
-      graph, so neither a hand-written driver nor a transitive crate can enter the
-      tree unnoticed. It fails on a hit — and only on a clean grep exit (a renamed
-      path errors rather than silently passing).
+      bring with it, **and** compares the resolved `cargo tree -p kernel` graph and
+      the I/O ports the kernel opens with fixed lists, so neither a transitive crate
+      nor a hand-written driver can enter the tree unnoticed. A hit, a list that
+      differs or a grep error fails it (a renamed path errors rather than silently
+      passing).
 - [x] `README.md` claims nothing that the above does not check.
 
 ## Requirements
@@ -199,10 +200,9 @@ The three privacy claims, stated as properties of the build rather than settings
    protocol code, and no networking crate in the dependency tree. CI checks that on
    every push: the `no-network-no-storage` job greps the kernel and `kshared` sources,
    the `user` programs and both manifests for the tokens a network or storage driver
-   would have to carry, and also greps the resolved `cargo tree -p kernel` graph, so a
-   hit anywhere fails the build. It reads the source, the manifests and the resolved
-   dependency graph, so the claim covers code written here and crates pulled in
-   transitively. Osmium cannot phone
+   would have to carry, and requires the crates in the resolved `cargo tree -p kernel`
+   graph and the I/O ports the kernel opens to equal fixed lists, so the claim covers
+   code written here and crates pulled in transitively. Osmium cannot phone
    home for the same reason a hammer cannot: it has no mechanism.
 2. **No persistence.** There is no storage driver, so the kernel cannot write to
    the medium it booted from. The filesystem added in M12 does not weaken this

@@ -470,7 +470,7 @@ static, and the handler still allocates nothing and blocks on nothing.
 |---|---|---|---|
 | **Triple fault** — a fault while handling a fault while handling a fault; the CPU resets. Most likely cause is a broken IDT or a double fault without a valid IST stack. | CI, as a boot that never produces a verdict | QEMU runs with `-no-reboot`, so it exits instead of looping; `xtask` sees an exit code that is neither 33 nor 35 and fails with that code. Without `-no-reboot` this presents as a hang. | `git revert` the commit touching `gdt` or `interrupts`. The M2 gate exists precisely to catch this in one milestone's worth of diff. |
 | **Boot hang** — no faults, no progress: a spin lock taken twice, a loop with no exit, firmware that never hands over. | CI, as a job that stops producing output | `xtask` kills QEMU after 120 s and reports a timeout distinctly from a failure; the job also has its own timeout. The serial log is uploaded with `if: always()`, so the last check to pass is visible. | `git revert`. Each battery check prints its own `[selftest]` line as it passes, so the hang is between the last line in the log and the next check in `selftest::run` — one function, not one milestone. |
-| **Interrupt-context deadlock** — a handler blocks on a lock the interrupted code holds. Classically: logging to the console from the timer handler. | Nobody, until the machine stops responding | Prevented structurally, not detected: the concurrency rule above, plus code review against the global-state table's "touched from IRQ" column. Handlers take one lock, the PIC's, and the main thread never holds it once interrupts are enabled. | Not applicable if the rule holds. If one is found, the fix is to move the offending access out of interrupt context, never to make the lock reentrant. |
+| **Interrupt-context deadlock** — a handler blocks on a lock the interrupted code holds. Classically: logging to the console from the timer handler. | Nobody, until the machine stops responding | Prevented structurally, not detected: the concurrency rule above, plus code review against the global-state table's "touched from IRQ" column. Handlers take the PIC's lock and then, in the timer alone, the scheduler's; nothing holds either with interrupts enabled. | Not applicable if the rule holds. If one is found, the fix is to move the offending access out of interrupt context, never to make the lock reentrant. |
 | **Heap exhaustion** — the 1 MiB heap fills. | The person at the keyboard | There is no custom `alloc_error_handler`; Rust's default one panics, naming the size of the allocation that failed. That is a panic like any other here: interrupts off, the message on serial and on the panic screen, halted — and in a selftest build, exit 35. Not a silent hang and not a corrupt allocation. It does not report the heap's used and free counts, and it does not need to: `mem` reports those on demand, before anything has failed. | Reduce the allocation, or raise `HEAP_SIZE` deliberately and re-measure the RAM floor in the same commit. |
 | **Insufficient physical memory at boot** — the machine has less RAM than the boot needs. | CI at the pinned floor; a person on a small machine | Measured at 0.25 MB granularity around the floor: the **bootloader** runs out first, panicking with `FrameAllocationFailed` while mapping the kernel, and the kernel never runs — there is no observed window where the kernel-side `mapping the kernel heap failed` panic fires instead (that path exists but is shadowed by the earlier failure). The bootloader's panic reaches serial; `xtask` recognises it in the captured log and reports a bootloader OOM rather than calling the timeout a kernel hang. | Boot with more memory, or lower `HEAP_SIZE`. The pinned CI RAM value — measured floor plus recorded headroom, per firmware — is the regression test for this. |
 | **No framebuffer from firmware** | A person seeing a blank screen | `boot_info.framebuffer` is `None`. Handled, not a fault: the console stays absent, the kernel logs the fallback over serial, and boot and the battery still run and pass. The shell renders to the console only, so this configuration is boot-proven, not interactive. | None needed; this is a supported degraded configuration. |
@@ -708,16 +708,17 @@ must be seen to break it.
   `user` and both kernel-side manifests for the tokens a network or storage driver
   would have to bring with it — `smoltcp`, `tcp`, `socket`, `ethernet`, `virtio`,
   `dhcp`, `http`, `fatfs`, `ext4`, `nvme`, `ahci`, `ata` and their neighbours — and
-  fails on a hit. Source, manifests **and** the resolved dependency graph: the job
-  also greps `cargo tree -p kernel` output, so a transitive crate cannot smuggle
-  networking in unseen, and it catches a driver written by hand as well as one
-  pulled in as a crate. Only grep exit 1 (searched, found nothing) passes, and the
+  fails on a hit. A name search alone is not enough: the first version passed a
+  hand-written ATA sector writer that never said "ata", and `enc28j60` (an Ethernet
+  controller), `littlefs2` and `embedded-sdmmc` in the dependency graph. So the crate
+  names in `cargo tree -p kernel` and the I/O ports the kernel opens must also equal
+  two fixed lists in the job. Only grep exit 1 (searched, found nothing) passes, and the
   paths are preflighted — a renamed path fails the gate instead of disarming it.
-  *Mutation:* add a crate or a module with any of those
-  names; the job must fail. This is what makes "no network stack exists" a checked
-  statement rather than a promise. Its reach is worth stating too: it is a token
-  grep, so a crate with an innocuous name still needs a person to notice it. The gate
-  makes adding networking a deliberate act, not an impossible one.
+  *Mutation:* add a module with one of those names, any new crate, or a
+  `Port::new(0x1F0)`; the job must fail. This is what makes "no network stack exists"
+  a checked statement rather than a promise. Its reach is worth stating too: a driver
+  that reached a memory-mapped device at a hard-coded address, under a name not
+  searched for, would still need a person to notice it.
 - Image size budget, asserted in `xtask build` on every build.
 
 **Manual, once, before v1 is tagged**

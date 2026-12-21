@@ -21,9 +21,11 @@ Claims the code cannot violate, each with a named enforcement mechanism rather
 than a policy:
 
 - **No network stack exists.** Nothing can phone home — the capability is
-  absent, not disabled. Enforced by CI's `no-network-no-storage` gate, which
-  greps the kernel sources, manifests and the resolved dependency graph on
-  every push, so neither hand-written code nor a transitive crate can creep in.
+  absent, not disabled. Enforced by CI's `no-network-no-storage` gate on every
+  push: the crates that link into the kernel and the I/O ports it opens must
+  each equal a fixed list, and the sources and manifests are searched for
+  driver and protocol names, so a new crate or a new port fails the build
+  whatever it is called.
 - **No persistence.** RAM-only live system: no disk writes, and the filesystem
   (M12) exists only in memory, so a cold boot is a clean slate. The same CI
   gate covers storage drivers, and every CI boot sha256s the disk image before
@@ -46,7 +48,8 @@ than a policy:
 
 The kernel also drops user code to ring 3 under the CPU-advertised SMEP, SMAP
 and UMIP protections, so a supervisor bug cannot execute or blindly read a user
-page. The `privacy` command reports all of this live.
+page. The `privacy` command states all of this at the prompt, with the
+protections this CPU actually has switched on.
 
 ## Light by measurement
 
@@ -74,9 +77,9 @@ page. The `privacy` command reports all of this live.
   double-fault handler and says so instead of triple-faulting — and a self-test
   proves it on every push
 - IDT, remapped PIC, 100 Hz PIT, PS/2 keyboard IRQ feeding a lock-free scancode
-  queue (interrupt handlers never allocate, and take exactly one lock — the PIC's,
-  for the end-of-interrupt write, which the main thread never holds once
-  interrupts are enabled)
+  queue (interrupt handlers never allocate and never hold two locks: the PIC's,
+  for the end-of-interrupt write, then in the timer alone the scheduler's; no
+  other code holds either while interrupts are enabled)
 - Physical frame allocator over the boot memory map, offset page table, and a
   1 MiB kernel heap
 - A cooperative async executor (waker-based); the keyboard stream and the shell

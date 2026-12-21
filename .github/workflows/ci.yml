@@ -61,9 +61,11 @@ jobs:
           test "$found" = 'feature(abi_x86_interrupt)'
 
   # Privacy pillar, enforced structurally: no network or storage code may
-  # enter the kernel. Greps sources and manifests for driver and protocol
-  # tokens, AND greps the RESOLVED kernel dependency graph so a transitive
-  # crate cannot smuggle networking in unseen. A hit fails the build.
+  # enter the kernel. Three checks: the crates that link into the kernel and
+  # the I/O ports it opens must each equal a fixed list, and the sources and
+  # manifests are searched for driver and protocol names. The lists are what
+  # stop code whose name gives nothing away: a name search alone passed an
+  # ATA driver that never said "ata", and crates such as enc28j60 or littlefs2.
   no-network-no-storage:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -95,15 +97,35 @@ jobs:
           if [ "$rc" -ne 1 ]; then
             echo "storage token found (or grep error, rc=$rc) in the kernel tree" >&2; exit 1
           fi
-          # The resolved graph: xtask's host-side fatfs/gpt stay invisible here
-          # because we scope to the kernel crate only.
-          tree="$(cargo tree -p kernel --target x86_64-unknown-none --edges normal --prefix none | sort -u)"
-          echo "$tree"
-          rc=0; echo "$tree" | grep -iE "$net|$storage" || rc=$?
+          # same <what> <allowed, space-separated> <found, one per line>
+          same() {
+            if ! diff <(tr ' ' '\n' <<< "$2" | sort -u) <(sort -u <<< "$3"); then
+              echo "$1 changed (< allowed, > found)" >&2; exit 1
+            fi
+          }
+          # Every I/O port the kernel opens: the PIT, the keyboard, QEMU's exit
+          # device and COM1. A disk or a network card needs ports of its own
+          # (0x1F0 for ATA, 0xCF8 to find a PCI device), whatever its driver is
+          # called.
+          ports="$(grep -rhoE '[A-Za-z]*Port[A-Za-z]*(::<[^>]*>)?::new\([^)]*\)' kernel/src kshared/src)"
+          echo "$ports"
+          same "the set of I/O ports the kernel opens" \
+            "Port::new(0x43) Port::new(0x40) Port::new(0x60) Port::new(0xf4) SerialPort::new(0x3F8)" \
+            "$ports"
+          rc=0
+          grep -rnE '"[[:space:]]*(rep )?(in|out)(s?[bwd])?[[:space:]]+(al|ax|eax|dx|0x|\{)|\b(in|out)[bwl]\(' \
+            kernel/src kshared/src || rc=$?
           if [ "$rc" -ne 1 ]; then
-            echo "network or storage crate links into the kernel (or grep error, rc=$rc)" >&2; exit 1
+            echo "port I/O that bypasses the port list (or grep error, rc=$rc)" >&2; exit 1
           fi
-          echo "no network or storage tokens in the kernel sources, manifests or dependency graph"
+          # Every crate that links into the kernel. xtask's host-side fatfs/gpt
+          # stay invisible here because we scope to the kernel crate only.
+          tree="$(cargo tree -p kernel --target x86_64-unknown-none --edges normal --prefix none --color never)"
+          echo "$tree"
+          same "the set of crates linked into the kernel" \
+            "bit_field bitflags bootloader_api const_fn crossbeam-queue crossbeam-utils futures-core futures-task futures-util kernel kshared linked_list_allocator lock_api log noto-sans-mono-bitmap pc-keyboard pic8259 pin-project-lite raw-cpuid rustversion scopeguard slab spin spinning_top uart_16550 volatile x86 x86_64" \
+            "$(awk 'NF {print $1}' <<< "$tree")"
+          echo "no network or storage name, no unlisted I/O port and no unlisted crate in the kernel"
 
   # Structural tripwire for the keystroke-privacy claim: the input path must
   # contain no serial or logging call, so a typed byte has no route off-device.

@@ -48,9 +48,9 @@ From there the init order is deliberate — each step depends on the one before:
 ## Keystroke dataflow
 
 The path from a key press to a glyph is the clearest illustration of the
-kernel's two hard rules: interrupt handlers **never allocate and take no lock
-but the PIC's** (for the end-of-interrupt write, which the main thread never
-holds once interrupts are enabled),
+kernel's two hard rules: interrupt handlers **never allocate and never wait for
+a lock** (they take the PIC's for the end-of-interrupt write, and the timer then
+takes the scheduler's; nothing else holds either with interrupts enabled),
 and typed input **never reaches the serial port**.
 
 ```mermaid
@@ -78,7 +78,7 @@ sequenceDiagram
 
 The interrupt handler (`interrupts::keyboard_handler`) does the minimum: read
 the data port, push into a lock-free `ArrayQueue`, wake the shell task, and
-acknowledge the PIC (`end_of_interrupt` — the one lock a handler ever takes,
+acknowledge the PIC (`end_of_interrupt` — the one lock this handler takes,
 held for a few instructions). The
 `AtomicWaker` re-arms after every wake, and the queue has capacity 128, so the
 handler can never block or allocate. Everything expensive — decoding, editing,
