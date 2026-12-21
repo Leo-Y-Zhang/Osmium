@@ -91,9 +91,8 @@ fixed, each observed failing first — including every `debug_assert!` being
 dead code in this release-only repo, and a ~50%-flaky exit-order assertion
 that CI passed once by luck).
 
-## Roadmap (PRD Won't-list, unchanged)
+## Roadmap (PRD Won't-list)
 
-Per-task fault isolation (a crashing program still takes the machine down —
-tasks are memory-isolated, not fault-isolated), ramfs, APIC/HPET, SMP.
+APIC/HPET and SMP; fault isolation (M10) and the ramfs (M12) have since landed.
 Networking is on no roadmap. The console scroll cell-grid rework stays
 deferred with its measured number in the TDD.

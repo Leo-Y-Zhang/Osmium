@@ -398,8 +398,10 @@ fn privacy() {
         "  ring 3:      user code runs at CPL 3 under {}",
         crate::cpu::summary()
     ));
-    println_con("memory claims are self-tested at every boot; network and persistence");
-    println_con("are CI-gated; keystroke privacy holds by construction, not by policy");
+    // The battery is compiled only into the selftest build, so this image must
+    // not claim to test itself at boot.
+    println_con("CI checks each of these on every push; this image does not repeat the");
+    println_con("checks at boot ('selftest' re-runs the ones that are safe to repeat)");
 }
 
 fn keymap(args: &str, layout_name: &mut &'static str, decoder: &mut EventDecoder<AnyLayout>) {
