@@ -1,7 +1,7 @@
 # Osmium
 
-A small operating system for x86_64, written from scratch in Rust — **private by
-construction, light by measurement**.
+A small operating system for x86_64 in Rust — **private by construction, light by
+measurement**.
 
 [![CI](https://github.com/Leo-Y-Zhang/Osmium/actions/workflows/ci.yml/badge.svg)](https://github.com/Leo-Y-Zhang/Osmium/actions/workflows/ci.yml)
 
@@ -66,6 +66,11 @@ protections this CPU actually has switched on.
   that is the honest span).
 
 ## What's inside
+
+The kernel, scheduler, program loader, shell and filesystem are this repository's own. Ready-made
+crates supply the boot loader (`bootloader`), the CPU table types (`x86_64`), the heap allocator
+(`linked_list_allocator`), the interrupt-controller, keyboard-decoding and serial code (`pic8259`,
+`pc-keyboard`, `uart_16550`) and the console font (`noto-sans-mono-bitmap`).
 
 - BIOS + UEFI boot via the [`bootloader`](https://github.com/rust-osdev/bootloader)
   crate — both images built by `cargo xtask`, no external imaging tools
