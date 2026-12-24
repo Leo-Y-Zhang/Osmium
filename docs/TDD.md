@@ -766,8 +766,7 @@ must be seen to break it.
     the security review, honestly graded: most of the ten-point floor is genuinely
     not applicable to a bare-metal target with no network, and each such item is
     marked not-applicable with its reason rather than scored as a pass.
-12. **Release:** README screenshot from a real boot, `SESSION_HANDOFF.md` current,
-    tag v1.
+12. **Release:** README screenshot from a real boot, tag v1.
 
 ## Open questions (both now resolved)
 
