@@ -243,6 +243,8 @@ qemu-system-x86_64 -drive format=raw,file=osmium-bios.img -m 24M
 
 ## Documents
 
+- [PRINCIPLES.md](PRINCIPLES.md) — one page: what it promises, the rules of the code
+  and the threat model, with what is still open.
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) — a code-anchored walk from firmware
   to the shell prompt, with the keystroke dataflow diagram and the ring-3
   round trip.
