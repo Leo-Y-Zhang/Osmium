@@ -1,6 +1,6 @@
 # Third-party licenses
 
-Osmium itself is MIT (see [LICENSE](LICENSE)). It links third-party crates and
+Osmium itself is proprietary and source-available (see [LICENSE](LICENSE)). It links third-party crates and
 embeds font glyph data; this file records their licenses, as those licenses
 require when the work is redistributed — including the prebuilt images on the
 releases page.
