@@ -282,8 +282,8 @@ sha256sum target/img/*.img
 ```
 
 The two paths are part of the recipe: the compiler writes the location of library
-sources into panic messages, so other paths give other bytes. On every push CI runs this command and
-compares the result with two ordinary builds, byte for byte.
+sources into panic messages, so other paths give other bytes. On every push CI
+runs this command and compares the result with two ordinary builds, byte for byte.
 
 It works backwards too. Rebuilt on 31 December 2026, the BIOS images of all six
 releases from v0.1.0 to v0.6.0 came out exactly as published. Their UEFI images
