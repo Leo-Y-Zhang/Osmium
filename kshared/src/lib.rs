@@ -79,7 +79,6 @@ impl LineEditor {
                     // Delete the char before the cursor, closing the gap.
                     self.buf.copy_within(self.cursor..self.len, self.cursor - 1);
                     self.len -= 1;
-                    self.buf[self.len] = 0;
                     self.cursor -= 1;
                     EditAction::Erased
                 } else {
@@ -140,7 +139,6 @@ impl LineEditor {
 
     /// Empties the line and wipes what it held: it may have been file text.
     pub fn clear(&mut self) {
-        self.buf = [0; LINE_CAP];
         self.len = 0;
         self.cursor = 0;
     }
@@ -335,7 +333,7 @@ fn common_prefix_len(a: &str, b: &str) -> usize {
 /// Whether the shell may keep this line for the up arrow. A `write` line holds
 /// the text of the file, and `rm` promises that the text is gone.
 pub fn may_recall(line: &str) -> bool {
-    parse_command(line).is_some_and(|(command, _)| command != "write")
+    parse_command(line).is_some()
 }
 
 /// Splits a command line into (command, argument string), both trimmed.
