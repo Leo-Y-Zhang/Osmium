@@ -290,7 +290,8 @@ mod qemu;        // exit_success() / exit_failure() via port 0xf4
 **`xtask`** — already implemented at M0; the contract is fixed.
 
 ```
-cargo xtask build [--selftest]                 # both images, size budget asserted
+cargo xtask build [--selftest]                 # both images, size budget asserted, sha256
+                                               #   printed; one commit gives one image
 cargo xtask run   [--bios|--uefi] [--mem=MB]   # interactive QEMU
 cargo xtask test  [--bios|--uefi] [--mem=MB]   # headless; asserts exit 33 AND serial grep
 cargo xtask test --shipped                     # boots the real image; asserts it logs

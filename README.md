@@ -135,7 +135,7 @@ crates supply the boot loader (`bootloader`), the CPU table types (`x86_64`), th
 
 ## Testing
 
-Three layers, all run by CI on every push:
+Four layers, all run by CI on every push:
 
 - **In-QEMU battery** (`cargo xtask test`): boot, console rendering, `int3`
   handling, IDT-vector presence, PIT ticks, heap allocation and an
@@ -164,6 +164,8 @@ Three layers, all run by CI on every push:
   minimal RAM sizes.
 - **Shipped-image boot** (`cargo xtask test --shipped`): the exact image a user
   would boot must reach the shell.
+- **The same bytes again**: three builds of the commit, on three machines, must
+  give identical images ([why](#where-an-image-came-from)).
 - **Host tests** (`cargo test -p kshared`): the line editor, command parser,
   frame-range arithmetic, the ELF parser and the filesystem are pure logic and
   are tested natively — the filesystem lives there precisely so its rules can
@@ -236,13 +238,59 @@ ships off by default.
 ## Try it without building
 
 Tagged releases carry prebuilt BIOS and UEFI images that were **boot-proven in
-CI as the exact uploaded bytes**, with `SHA256SUMS` to verify them. Download
-`osmium-bios.img` from the [releases page](https://github.com/Leo-Y-Zhang/Osmium/releases)
-and:
+CI as the exact uploaded bytes**. Download `osmium-bios.img` from the
+[releases page](https://github.com/Leo-Y-Zhang/Osmium/releases) and:
 
 ```
 qemu-system-x86_64 -drive format=raw,file=osmium-bios.img -m 24M
 ```
+
+## Where an image came from
+
+`SHA256SUMS` lies beside the images, so it finds a damaged download and nothing
+more: whoever can replace an image can replace its checksum too. Two checks do
+not rest on the release page.
+
+**Ask what built it.** The release workflow signs a
+[build attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations)
+for both images. **This starts with the first release after v0.6.0; v0.1.0 to
+v0.6.0 have none**, and the command answers `HTTP 404` for them. With the GitHub
+CLI, signed in:
+
+```
+gh attestation verify osmium-bios.img --repo Leo-Y-Zhang/Osmium \
+  --signer-workflow Leo-Y-Zhang/Osmium/.github/workflows/release.yml \
+  --source-digest COMMIT
+```
+
+`COMMIT` is the full hash of the commit you expect, for example from
+`git rev-parse 'TAG^{commit}'` in your own clone. Success proves that GitHub ran
+that workflow on that commit and that these exact bytes came out; one changed
+byte is refused. This is SLSA Build Level 2. It does not prove that the commit is
+harmless: someone who can push a tag gets a true attestation for their own code,
+which is why the command names the commit.
+
+**Build it again.** The bytes depend on the commit alone, so the image can be
+checked without trusting GitHub's signature or this repository's workflow. On
+x86-64 Linux with Docker, in a fresh clone at the tag:
+
+```
+docker run --rm -v "$PWD":/osmium -w /osmium \
+  -e CARGO_HOME=/home/runner/.cargo -e RUSTUP_HOME=/home/runner/.rustup \
+  rust:slim cargo xtask build
+sha256sum target/img/*.img
+```
+
+The two paths are part of the recipe, because the compiler writes the location of
+library sources into panic messages. On every push CI runs this command and
+compares the result with two ordinary builds, byte for byte.
+
+It works backwards too. Rebuilt on 31 December 2026, the BIOS images of all six
+releases from v0.1.0 to v0.6.0 came out exactly as published. Their UEFI images
+differ from the published ones in at most 96 bytes of 2 MiB, all of them labels:
+the time of the build, the id of a debug file, two random disk identifiers and
+the checksums over those. These labels are fixed now, so from the next release on
+the UEFI image can be compared in the same way.
 
 ## Documents
 
