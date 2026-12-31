@@ -230,3 +230,40 @@ jobs:
         with:
           name: serial-shipped-${{ matrix.firmware }}
           path: serial-*.log
+      # Both images, whichever of them this leg booted: same-bytes compares them.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-${{ matrix.firmware }}
+          path: target/img/*.img
+          if-no-files-found: error
+
+  # Anyone can check a published image by building its commit again, as long as
+  # the bytes depend on the commit alone. Three builds must agree: the two legs
+  # above, and one without a build cache, from another directory, in another
+  # Linux. That third one is the README's command.
+  same-bytes:
+    needs: boot-shipped
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          docker run --rm -v "$PWD":/osmium -w /osmium \
+            -e CARGO_HOME=/home/runner/.cargo -e RUSTUP_HOME=/home/runner/.rustup \
+            rust:slim cargo xtask build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: images-*
+          path: built
+      - name: Compare the three builds
+        run: |
+          failed=0
+          for leg in bios uefi; do
+            for img in osmium-bios.img osmium-uefi.img; do
+              cmp "target/img/$img" "built/images-$leg/$img" || failed=1
+            done
+          done
+          sha256sum target/img/*.img built/*/*.img
+          exit "$failed"
