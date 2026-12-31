@@ -297,6 +297,7 @@ fn build_images(selftest: bool) -> Result<Images> {
         bios: img_dir.join("osmium-bios.img"),
         uefi: img_dir.join("osmium-uefi.img"),
     };
+    let kernel_digest = sha256_file(&kernel)?;
     let builder = bootloader::DiskImageBuilder::new(kernel);
     builder
         .create_bios_image(&images.bios)
@@ -304,12 +305,14 @@ fn build_images(selftest: bool) -> Result<Images> {
     builder
         .create_uefi_image(&images.uefi)
         .context("building the UEFI image")?;
+    fix_gpt_guids(&images.uefi, &kernel_digest).context("fixing the UEFI image's GUIDs")?;
     for (name, path) in [("BIOS", &images.bios), ("UEFI", &images.uefi)] {
         let size = fs::metadata(path)?.len();
         println!(
-            "{name} image: {} ({:.2} MiB)",
+            "{name} image: {} ({:.2} MiB)\n  sha256 {}",
             path.display(),
-            size as f64 / (1024.0 * 1024.0)
+            size as f64 / (1024.0 * 1024.0),
+            sha256_file(path)?
         );
         if size > IMAGE_BUDGET_BYTES {
             bail!(
@@ -319,6 +322,27 @@ fn build_images(selftest: bool) -> Result<Images> {
         }
     }
     Ok(images)
+}
+
+/// Replaces the random GUIDs that `bootloader` gives the UEFI disk and its
+/// partition with ones taken from the kernel's sha256, so that two builds of
+/// one commit give the same image. Writing the table back recomputes its CRCs.
+fn fix_gpt_guids(image: &Path, kernel_digest: &str) -> Result<()> {
+    // 32 hex digits with the version (8: custom) and variant bits of RFC 9562.
+    let guid = |hex: &str| format!("{}8{}8{}", &hex[..12], &hex[13..16], &hex[17..]);
+    let (disk_half, partition_half) = kernel_digest.split_at(32);
+    let mut disk = gpt::GptConfig::new().writable(true).open(image)?;
+    let mut partitions = disk.partitions().clone();
+    if partitions.len() != 1 {
+        bail!("expected one partition, found {}", partitions.len());
+    }
+    for partition in partitions.values_mut() {
+        partition.part_guid = guid(partition_half).parse()?;
+    }
+    disk.update_guid(Some(guid(disk_half).parse()?))?;
+    disk.update_partitions(partitions)?;
+    disk.write()?;
+    Ok(())
 }
 
 /// Pinned OVMF firmware build for UEFI boots, fetched on demand.
@@ -716,5 +740,43 @@ mod tests {
             digest.unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    /// A one-partition disk made the way `bootloader` makes one: every GUID is
+    /// random, so no two calls give the same bytes.
+    fn random_gpt_disk(name: &str) -> PathBuf {
+        let path = env::temp_dir().join(format!("osmium-xtask-{name}-{}", std::process::id()));
+        fs::write(&path, vec![0; 256 * 512]).expect("writing the blank disk");
+        let mut disk = gpt::GptConfig::new()
+            .writable(true)
+            .initialized(false)
+            .open(&path)
+            .unwrap();
+        disk.update_partitions(Default::default()).unwrap();
+        disk.add_partition("boot", 64 * 512, gpt::partition_types::EFI, 0, None)
+            .unwrap();
+        disk.write().unwrap();
+        path
+    }
+
+    #[test]
+    fn two_builds_of_one_kernel_get_the_same_partition_table() {
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let images = [random_gpt_disk("gpt-a"), random_gpt_disk("gpt-b")];
+        let before = images.each_ref().map(|image| fs::read(image).unwrap());
+        for image in &images {
+            fix_gpt_guids(image, digest).unwrap();
+        }
+        let after = images.each_ref().map(|image| fs::read(image).unwrap());
+        // Reading the table again checks both CRCs.
+        let disk = gpt::GptConfig::new().open(&images[0]).unwrap();
+        let guids = (disk.guid().to_string(), disk.partitions()[&1].part_guid);
+        for image in &images {
+            fs::remove_file(image).ok();
+        }
+        assert!(before[0] != before[1], "the fixture is not random");
+        assert!(after[0] == after[1], "the two images still differ");
+        assert_eq!(guids.0, "ba7816bf-8f01-8fea-8141-40de5dae2223");
+        assert_eq!(guids.1.to_string(), "b00361a3-9617-8a9c-8410-ff61f20015ad");
     }
 }

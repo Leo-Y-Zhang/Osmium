@@ -1,2 +1,8 @@
 [alias]
 xtask = "run --package xtask --"
+
+[env]
+# The UEFI loader's linker writes the time of the build into the file unless it
+# is told another one. A fixed time (1980-01-01, which is also what the image's
+# FAT directory says) lets two builds of one commit give the same bytes.
+SOURCE_DATE_EPOCH = { value = "315532800", force = true }
