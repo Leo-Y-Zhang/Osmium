@@ -212,8 +212,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # No build cache: same-bytes compares these images, and a loader that an
+      # earlier commit left in the cache is not built again.
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
       - run: sudo apt-get update && sudo apt-get install -y qemu-system-x86
       - name: Boot the shipped image (${{ matrix.firmware }})
         # shell: bash for pipefail — see the boot-test note.
@@ -239,8 +240,8 @@ jobs:
 
   # Anyone can check a published image by building its commit again, as long as
   # one commit always gives the same bytes. Three builds must agree: the two
-  # legs above, and one without a build cache, from another directory, in
-  # another Linux. That third one is the README's command.
+  # legs above, and one from another directory in another Linux. That third one
+  # is the README's command.
   same-bytes:
     needs: boot-shipped
     runs-on: ubuntu-latest
