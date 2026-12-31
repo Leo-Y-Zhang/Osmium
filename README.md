@@ -270,8 +270,8 @@ byte is refused. This is SLSA Build Level 2. It does not prove that the commit i
 harmless: someone who can push a tag gets a true attestation for their own code,
 which is why the command names the commit.
 
-**Build it again.** The bytes depend on the commit alone, so the image can be
-checked without trusting GitHub's signature or this repository's workflow. On
+**Build it again.** One commit gives the same bytes every time, so the image can
+be checked without trusting GitHub's signature or this repository's workflow. On
 x86-64 Linux with Docker, in a fresh clone at the tag:
 
 ```
@@ -281,8 +281,8 @@ docker run --rm -v "$PWD":/osmium -w /osmium \
 sha256sum target/img/*.img
 ```
 
-The two paths are part of the recipe, because the compiler writes the location of
-library sources into panic messages. On every push CI runs this command and
+The two paths are part of the recipe: the compiler writes the location of library
+sources into panic messages, so other paths give other bytes. On every push CI runs this command and
 compares the result with two ordinary builds, byte for byte.
 
 It works backwards too. Rebuilt on 31 December 2026, the BIOS images of all six

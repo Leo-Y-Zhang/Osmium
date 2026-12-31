@@ -23,8 +23,8 @@ One page for the next person who changes this code, and for anyone asked to expl
   `kernel/src/sched.rs`.
 - What may be linked in and which ports may be opened are two fixed lists. One more of either fails the build,
   `.github/workflows/ci.yml`.
-- One commit gives one image, byte for byte, whenever and wherever it is built, `.cargo/config.toml`,
-  `xtask/src/main.rs`.
+- One commit gives one image, byte for byte, on any day and any x86-64 Linux machine, as long as Cargo and rustup lie in
+  the folders that the README names, `.cargo/config.toml`, `xtask/src/main.rs`.
 - In a release, the jobs that compile may only read, and the jobs that sign and publish compile nothing,
   `.github/workflows/release.yml`.
 

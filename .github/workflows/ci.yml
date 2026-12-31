@@ -238,9 +238,9 @@ jobs:
           if-no-files-found: error
 
   # Anyone can check a published image by building its commit again, as long as
-  # the bytes depend on the commit alone. Three builds must agree: the two legs
-  # above, and one without a build cache, from another directory, in another
-  # Linux. That third one is the README's command.
+  # one commit always gives the same bytes. Three builds must agree: the two
+  # legs above, and one without a build cache, from another directory, in
+  # another Linux. That third one is the README's command.
   same-bytes:
     needs: boot-shipped
     runs-on: ubuntu-latest
