@@ -1,28 +1,36 @@
 name: Release
 
 # Tagging v* builds the shipped images, boots the EXACT bytes on both firmwares,
-# checksums them, and publishes them so anyone can boot Osmium without a Rust
-# toolchain. The release fails if the uploaded images do not boot.
+# builds them a second time on another machine, signs a statement of where they
+# came from, and publishes them so anyone can boot Osmium without a Rust
+# toolchain. Nothing is signed unless the images boot and both builds gave the
+# same bytes; nothing is published unless the signature verifies.
+#
+# Started by hand it builds twice and compares, to try a change to the build
+# before a tag depends on it. It signs nothing then: an attestation goes into a
+# public log for good, and only a release should have one.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
-# Read-only by default; only the job that publishes the release gets write.
+# Read-only by default. The jobs that compile run other people's build scripts,
+# so they can neither sign nor publish; the jobs that sign and publish run no
+# code of this repository or its crates.
 permissions:
   contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # No build cache here: what is signed comes from this commit, not from a
+      # directory that some earlier run left behind.
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
       - run: sudo apt-get update && sudo apt-get install -y qemu-system-x86
       # Gate the tag on the SAME proofs main is gated on, before publishing:
       # the selftest battery on both firmwares and the keystroke-privacy run.
@@ -51,18 +59,142 @@ jobs:
         # tee's exit status (the repo's own tee-without-pipefail lesson).
         shell: bash
         run: sha256sum osmium-bios.img osmium-uefi.img | tee SHA256SUMS
+      - run: cp THIRD_PARTY_LICENSES.md serial-bios.log serial-uefi.log target/img/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: target/img/
+          if-no-files-found: error
+
+  # The same commit once more, on another machine and in another Linux. A
+  # tampered or merely odd build machine would have to be odd twice. These
+  # images are only compared, never shipped.
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The README's command for building the images again.
+      - run: |
+          docker run --rm -v "$PWD":/osmium -w /osmium \
+            -e CARGO_HOME=/home/runner/.cargo -e RUSTUP_HOME=/home/runner/.rustup \
+            rust:slim cargo xtask build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuilt-images
+          path: target/img/*.img
+          if-no-files-found: error
+
+  compare:
+    needs: [build, rebuild]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rebuilt-images
+          path: rebuilt
+      - name: Both builds gave the same bytes
+        run: |
+          cmp files/osmium-bios.img rebuilt/osmium-bios.img
+          cmp files/osmium-uefi.img rebuilt/osmium-uefi.img
+          cd files && sha256sum -c SHA256SUMS
+
+  sign:
+    if: github.event_name == 'push' # a tag; see the top
+    needs: compare
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # prove to Sigstore which workflow and commit this is
+      attestations: write # store the signed statement with the repository
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            files/osmium-bios.img
+            files/osmium-uefi.img
+      - name: The images verify, and a changed one is refused
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          # The README's command, for the commit given second.
+          verify() {
+            gh attestation verify "$1" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-digest "$2" --bundle "$BUNDLE"
+          }
+          refused() {
+            echo "== must be refused: $1"
+            if verify "$2" "$3"; then echo "accepted: $1" >&2; exit 1; fi
+          }
+          for img in files/osmium-bios.img files/osmium-uefi.img; do
+            # First the real one: a command that always fails refuses nothing.
+            verify "$img" "$GITHUB_SHA"
+            # One bit of one byte in the middle of the image.
+            cp "$img" changed.img
+            at=$(( $(stat -c %s "$img") / 2 ))
+            byte=$(od -An -tu1 -j "$at" -N 1 "$img")
+            printf "\\x$(printf %02x $((byte ^ 1)))" | dd of=changed.img bs=1 seek="$at" conv=notrunc status=none
+            test "$(cmp -l "$img" changed.img | wc -l)" -eq 1
+            refused "one byte changed" changed.img "$GITHUB_SHA"
+            refused "another commit named" "$img" 0000000000000000000000000000000000000000
+          done
+
+  publish:
+    if: github.event_name == 'push' # a tag; see the top
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      attestations: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
       - name: Publish release
+        working-directory: files
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           # Passed through the environment, not interpolated into the script,
           # so a tag name can never be parsed as shell.
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" \
-            target/img/osmium-bios.img \
-            target/img/osmium-uefi.img \
-            target/img/SHA256SUMS \
-            THIRD_PARTY_LICENSES.md \
-            serial-bios.log serial-uefi.log \
-            --title "Osmium $TAG" \
-            --notes "Bootable BIOS and UEFI images, boot-proven in this CI run (see the attached serial logs). Verify with SHA256SUMS. Try it: \`qemu-system-x86_64 -drive format=raw,file=osmium-bios.img -m 24M\`."
+          # As a downloader does it: with the statement that GitHub hands out.
+          signer="$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          for img in osmium-bios.img osmium-uefi.img; do
+            gh attestation verify "$img" --repo "$GITHUB_REPOSITORY" --signer-workflow "$signer" --source-digest "$GITHUB_SHA"
+          done
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          Bootable BIOS and UEFI images, built from commit $GITHUB_SHA and boot-proven in this CI run (see the attached serial logs).
+
+          Prove where an image came from (GitHub CLI, signed in):
+
+          \`\`\`
+          gh attestation verify osmium-bios.img --repo $GITHUB_REPOSITORY \\
+            --signer-workflow $signer \\
+            --source-digest $GITHUB_SHA
+          \`\`\`
+
+          SHA256SUMS finds a damaged download, no more. Try it: \`qemu-system-x86_64 -drive format=raw,file=osmium-bios.img -m 24M\`.
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            osmium-bios.img osmium-uefi.img SHA256SUMS \
+            THIRD_PARTY_LICENSES.md serial-bios.log serial-uefi.log \
+            --title "Osmium $TAG" --notes-file "$RUNNER_TEMP/notes.md"

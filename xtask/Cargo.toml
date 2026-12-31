@@ -10,3 +10,5 @@ sha2 = "0.10"
 # Exact pin: the bootloader build script installs its boot-stage binaries at
 # this same version, so any skew between the two breaks image creation.
 bootloader = "=0.11.17"
+# The version bootloader itself writes the UEFI partition table with.
+gpt = "3"

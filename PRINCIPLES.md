@@ -23,6 +23,10 @@ One page for the next person who changes this code, and for anyone asked to expl
   `kernel/src/sched.rs`.
 - What may be linked in and which ports may be opened are two fixed lists. One more of either fails the build,
   `.github/workflows/ci.yml`.
+- One commit gives one image, byte for byte, on any day and any x86-64 Linux machine, as long as Cargo and rustup lie in
+  the folders that the README names, `.cargo/config.toml`, `xtask/src/main.rs`.
+- In a release, the jobs that compile may only read, and the jobs that sign and publish compile nothing,
+  `.github/workflows/release.yml`.
 
 ## Threat model
 Worth protecting: what was typed, the kernel from the programs it runs, and the image that people download. The attacker
@@ -39,4 +43,4 @@ at one keyboard, because there are no accounts.
 | Old contents turn up in new memory | Pages are wiped when freed and again when handed out, each seen to fail alone | `kernel/src/selftest.rs::freed_frame_is_scrubbed`, `kernel/src/selftest.rs::reused_frame_is_scrubbed_on_handout` |
 | A driver for a disk or a network arrives under a harmless name | The crates and the ports must equal the two lists | `.github/workflows/ci.yml::the set of I/O ports the kernel opens` |
 | `rm` says the bytes were scrubbed, but the up arrow brings back the `write` line that held them | A `write` line is never kept in the history, nor one whose command the shell does not know, because that may be a mistyped `write`. The line editor wipes what it held. What is on the screen stays there until it scrolls away or `clear` is typed | `kshared/src/lib.rs::a_line_that_holds_file_text_is_never_recalled`, `kernel/src/selftest.rs::shell_processes_a_scripted_session` |
-| Someone who can change a release changes the image and its checksum together | The checksum sits beside the image, so it only finds damage | OPEN: publish a signed build attestation with each release |
+| Someone who can change a release changes the image and its checksum together | The release workflow signs a statement that ties each image to its commit, and does not publish an image that fails to verify. Anyone can also build the commit again and compare. The checksum beside the image only finds damage | OPEN: make the next release, the first with a signed statement; v0.1.0 to v0.6.0 have none. Seen on 2026-12-31: a trial image was signed, verified, and refused with one byte changed; v0.1.0 to v0.6.0 were built again, the BIOS images byte for byte, the UEFI images all but at most 96 bytes of labels. That every build gives the same bytes is checked on each push, `.github/workflows/ci.yml::same-bytes` |
