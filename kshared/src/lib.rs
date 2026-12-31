@@ -79,6 +79,7 @@ impl LineEditor {
                     // Delete the char before the cursor, closing the gap.
                     self.buf.copy_within(self.cursor..self.len, self.cursor - 1);
                     self.len -= 1;
+                    self.buf[self.len] = 0;
                     self.cursor -= 1;
                     EditAction::Erased
                 } else {
@@ -137,7 +138,9 @@ impl LineEditor {
         self.cursor
     }
 
+    /// Empties the line and wipes what it held: it may have been file text.
     pub fn clear(&mut self) {
+        self.buf = [0; LINE_CAP];
         self.len = 0;
         self.cursor = 0;
     }
@@ -329,6 +332,15 @@ fn common_prefix_len(a: &str, b: &str) -> usize {
     a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count()
 }
 
+/// Whether the shell may keep this line for the up arrow. A `write` line holds
+/// the text of the file, and `rm` promises that the text is gone. A line whose
+/// command the shell does not know may be a `write` with a slip in it.
+pub fn may_recall(line: &str) -> bool {
+    parse_command(line).is_some_and(|(command, _)| {
+        command != "write" && COMMANDS.iter().any(|known| known.name == command)
+    })
+}
+
 /// Splits a command line into (command, argument string), both trimmed.
 /// Returns None for blank lines.
 pub fn parse_command(line: &str) -> Option<(&str, &str)> {
@@ -345,6 +357,45 @@ pub fn parse_command(line: &str) -> Option<(&str, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_that_holds_file_text_is_never_recalled() {
+        for line in [
+            "write a secret",
+            "  write a secret",
+            "write\ta secret",
+            "write",
+            // Slips: the shell answers "unknown command", and the text is in the line.
+            "wrte a secret",
+            "Write a secret",
+            "writes a secret",
+            "write,a secret",
+            "a secret",
+        ] {
+            assert!(!may_recall(line), "{line:?}");
+        }
+        for line in ["", "   "] {
+            assert!(!may_recall(line), "{line:?}");
+        }
+        for line in ["rm a", "cat write", "echo write"] {
+            assert!(may_recall(line), "{line:?}");
+        }
+        for command in COMMANDS {
+            assert_eq!(may_recall(command.name), command.name != "write");
+        }
+    }
+
+    #[test]
+    fn a_line_that_is_gone_leaves_no_bytes_behind() {
+        let mut editor = LineEditor::new();
+        editor.set_line("write a secret");
+        editor.feed('\u{8}');
+        assert_eq!(&editor.buf[editor.len..], &[0; LINE_CAP][editor.len..]);
+        editor.set_line("ls");
+        assert_eq!(&editor.buf[2..], &[0; LINE_CAP][2..]);
+        editor.clear();
+        assert_eq!(editor.buf, [0; LINE_CAP]);
+    }
 
     #[test]
     fn align_up_rounds_to_next_boundary() {

@@ -404,6 +404,30 @@ fn shell_processes_a_scripted_session() {
         after.saturating_sub(before)
     );
     serial_println!("[selftest] shell: Tab completes a command verb ... ok");
+
+    // `rm` promises that the text of a file is gone, so the up arrow must not
+    // bring back the `write` line that held it. The first recall proves that
+    // the arrow works at all.
+    let mut shell = crate::shell::Shell::new();
+    let mut scancodes = ScancodeSet1::new();
+    for &code in &[0x26u8, 0x1f, 0x1c, 0xe0, 0x48] {
+        // l s Enter Up
+        shell.feed_scancode(&mut scancodes, code);
+    }
+    assert!(shell.line() == "ls", "the up arrow did not recall 'ls'");
+    for &code in &[
+        0xe0u8, 0x50, // Down: an empty line again
+        0x11, 0x13, 0x17, 0x14, 0x12, 0x39, 0x1e, 0x39, 0x30, 0x1c, // write a b
+        0x13, 0x32, 0x39, 0x1e, 0x1c, // rm a
+        0xe0, 0x48, 0xe0, 0x48, // Up, Up
+    ] {
+        shell.feed_scancode(&mut scancodes, code);
+    }
+    assert!(
+        shell.line() == "ls",
+        "the up arrow brought back the line of a file that was deleted"
+    );
+    serial_println!("[selftest] shell: a 'write' line is not kept in the history ... ok");
 }
 
 fn user_program_runs_in_ring3() {
