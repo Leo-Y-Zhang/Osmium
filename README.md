@@ -127,7 +127,8 @@ crates supply the boot loader (`bootloader`), the CPU table types (`x86_64`), th
   `keymap` (us/uk), `ls`, `write`, `cat`, `rm`, `user`, `sched`, `crash`,
   `selftest`, `panic`, `shutdown` —
   with an insertion cursor, arrow keys, Home/End, Ctrl-U/L/C, and history
-  (a `write` line is never kept in it, so the text of a deleted file cannot be
+  (it keeps neither a `write` line nor one whose command it does not know,
+  which may be a mistyped `write`, so the text of a deleted file cannot be
   recalled)
 - Panic screens that report the failure on both the console and the serial
   port; never a silent hang

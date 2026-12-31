@@ -401,7 +401,7 @@ fn privacy() {
     println_con("  persistence: none - RAM-only, a cold boot is a clean slate");
     println_con("  memory:      freed heap blocks and handed-out frames are zeroed");
     println_con("  keystrokes:  rendered on this screen only, never on the serial port");
-    println_con("  history:     the last 32 commands, never a 'write' line or its text");
+    println_con("  history:     the last 32 known commands, never a 'write' or its text");
     println_con(&format!(
         "  ring 3:      user code runs at CPL 3 under {}",
         crate::cpu::summary()

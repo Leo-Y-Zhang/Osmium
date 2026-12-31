@@ -333,9 +333,12 @@ fn common_prefix_len(a: &str, b: &str) -> usize {
 }
 
 /// Whether the shell may keep this line for the up arrow. A `write` line holds
-/// the text of the file, and `rm` promises that the text is gone.
+/// the text of the file, and `rm` promises that the text is gone. A line whose
+/// command the shell does not know may be a `write` with a slip in it.
 pub fn may_recall(line: &str) -> bool {
-    parse_command(line).is_some_and(|(command, _)| command != "write")
+    parse_command(line).is_some_and(|(command, _)| {
+        command != "write" && COMMANDS.iter().any(|known| known.name == command)
+    })
 }
 
 /// Splits a command line into (command, argument string), both trimmed.
