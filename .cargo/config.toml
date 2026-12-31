@@ -1,8 +1,9 @@
 [alias]
 xtask = "run --package xtask --"
 
-# Two builds of one commit must give the same bytes. The kernel and the BIOS
-# loader do so by themselves; the UEFI loader's linker needs both of these.
+# Two builds of one commit must give the same bytes, as long as Cargo and rustup
+# lie in the same folders. The kernel and the BIOS loader do so by themselves;
+# the UEFI loader's linker needs both of these.
 # Cargo does not build the loader again when only these change: delete target/.
 [env]
 # It writes the time of the build into the file unless it is told another one:

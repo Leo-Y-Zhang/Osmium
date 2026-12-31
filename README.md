@@ -264,7 +264,8 @@ gh attestation verify osmium-bios.img --repo Leo-Y-Zhang/Osmium \
 ```
 
 `COMMIT` is the full hash of the commit you expect, for example from
-`git rev-parse 'TAG^{commit}'` in your own clone. Success proves that GitHub ran
+`git rev-parse 'TAG^{commit}'` in your own clone. It must not be empty: then the
+commit is not checked. Success proves that GitHub ran
 that workflow on that commit and that these exact bytes came out; one changed
 byte is refused. This is SLSA Build Level 2. It does not prove that the commit is
 harmless: someone who can push a tag gets a true attestation for their own code,

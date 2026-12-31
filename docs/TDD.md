@@ -291,7 +291,8 @@ mod qemu;        // exit_success() / exit_failure() via port 0xf4
 
 ```
 cargo xtask build [--selftest]                 # both images, size budget asserted, sha256
-                                               #   printed (same commit, same bytes)
+                                               #   printed (same commit and same Cargo and
+                                               #   rustup folders, same bytes: README)
 cargo xtask run   [--bios|--uefi] [--mem=MB]   # interactive QEMU
 cargo xtask test  [--bios|--uefi] [--mem=MB]   # headless; asserts exit 33 AND serial grep
 cargo xtask test --shipped                     # boots the real image; asserts it logs

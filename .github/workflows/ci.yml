@@ -185,8 +185,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # No build cache here either: the battery has to run on the loader of this commit.
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
       - run: sudo apt-get update && sudo apt-get install -y qemu-system-x86
       - name: Boot selftest (${{ matrix.firmware }})
         # shell: bash is load-bearing: it turns on pipefail, without which a
