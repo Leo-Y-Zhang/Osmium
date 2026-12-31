@@ -1,8 +1,13 @@
 [alias]
 xtask = "run --package xtask --"
 
+# Two builds of one commit must give the same bytes. The kernel and the BIOS
+# loader do so by themselves; the UEFI loader's linker needs both of these.
 [env]
-# The UEFI loader's linker writes the time of the build into the file unless it
-# is told another one. A fixed time (1980-01-01, which is also what the image's
-# FAT directory says) lets two builds of one commit give the same bytes.
+# It writes the time of the build into the file unless it is told another one:
+# 1980-01-01, which is also what the image's FAT directory says.
 SOURCE_DATE_EPOCH = { value = "315532800", force = true }
+# It also writes the id of a debug file that is made in a randomly named
+# directory and thrown away. Without a debug file there is no such id. (rustc
+# asks this linker for one whatever `strip` says; the last /DEBUG wins.)
+CARGO_TARGET_X86_64_UNKNOWN_UEFI_RUSTFLAGS = { value = "-Clink-arg=/DEBUG:NONE", force = true }
