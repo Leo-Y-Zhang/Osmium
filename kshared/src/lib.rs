@@ -362,14 +362,23 @@ mod tests {
             "  write a secret",
             "write\ta secret",
             "write",
+            // Slips: the shell answers "unknown command", and the text is in the line.
+            "wrte a secret",
+            "Write a secret",
+            "writes a secret",
+            "write,a secret",
+            "a secret",
         ] {
             assert!(!may_recall(line), "{line:?}");
         }
         for line in ["", "   "] {
             assert!(!may_recall(line), "{line:?}");
         }
-        for line in ["ls", "rm a", "cat write", "writes a secret", "echo write"] {
+        for line in ["rm a", "cat write", "echo write"] {
             assert!(may_recall(line), "{line:?}");
+        }
+        for command in COMMANDS {
+            assert_eq!(may_recall(command.name), command.name != "write");
         }
     }
 
