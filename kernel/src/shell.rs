@@ -45,6 +45,12 @@ impl Shell {
         }
     }
 
+    /// The line being edited, for the battery to look at.
+    #[cfg(feature = "selftest")]
+    pub fn line(&self) -> &str {
+        self.editor.line()
+    }
+
     fn render(&self) {
         with_console(|con| con.render_input(self.editor.line(), self.editor.cursor()));
     }
@@ -101,7 +107,8 @@ impl Shell {
                     let line = self.editor.line().to_string();
                     with_console(|con| con.commit_input(&line));
                     execute(&line, &mut self.layout_name, &mut self.decoder);
-                    if !line.trim().is_empty()
+                    // A line that is not kept is wiped when the heap takes it back.
+                    if kshared::may_recall(&line)
                         && self.history.front().map(String::as_str) != Some(line.as_str())
                     {
                         self.history.push_front(line);
@@ -394,6 +401,7 @@ fn privacy() {
     println_con("  persistence: none - RAM-only, a cold boot is a clean slate");
     println_con("  memory:      freed heap blocks and handed-out frames are zeroed");
     println_con("  keystrokes:  rendered on this screen only, never on the serial port");
+    println_con("  history:     the last 32 commands, never a 'write' line or its text");
     println_con(&format!(
         "  ring 3:      user code runs at CPL 3 under {}",
         crate::cpu::summary()
